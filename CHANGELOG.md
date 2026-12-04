@@ -1,6 +1,46 @@
 # Changelog
 
+## 3.10.1
+
+- Fix the Docker image failing to start with `--stt-library sherpa`
+  ("Failed to open provider config file: .../sherpa_session.cfg"): the provider
+  config file added in 3.10.0 was left out of the image. The Python package and
+  the Home Assistant app were not affected
+
 ## 3.10.0
+
+- `--stt-library auto` now sends German, Spanish, Hungarian, Italian, Dutch,
+  Polish, Portuguese, and Romanian to Parakeet TDT v3 (`sherpa`) instead of
+  Whisper, and Bulgarian and Slovak to Canary-1b-v2 (`onnx-asr`, int8) on
+  machines with at least 5 GiB of memory, or Parakeet TDT v3 otherwise. Parakeet
+  was limited to English because it picks the language from the audio itself;
+  on short commands that was measured reliable for these eight languages, while
+  for Bulgarian and Slovak it often answered in Polish or Russian, which Canary
+  avoids by taking the language as part of its prompt. See "Which Backend
+  `auto` Picks" in the README for the numbers
+  - On 721 recordings of 0.6-3.5 s (13 speakers, 10 languages), mean WER was
+    6.5% as routed (11.3% where Bulgarian and Slovak fall back to Parakeet),
+    against 40.9% for the `tiny-int8` and 27.9% for the `base-int8` they
+    replace. On a Raspberry Pi 5 a command took 0.4-0.7 s instead of 3.5 s
+  - Name biasing (`--hass-token`, `--initial-prompt`) only applies to
+    `faster-whisper` and `qwen3-asr`, so pass `--stt-library faster-whisper` to
+    keep it for these languages
+  - With `--sherpa-streaming`, only languages with a streaming Kroko model
+    (`de`, `es`) move to `sherpa`
+  - `--stt-library onnx-asr` defaults to Canary-1b-v2 for every language it
+    covers other than Russian (GigaAM) and Lithuanian (LT_ausys), and loads its
+    int8 files on a CPU unless `--onnx-quantization` says otherwise
+
+- The `sherpa` backend no longer keeps CPU cores busy after a transcript either,
+  which 3.9.1 fixed only for `onnx-asr` and `qwen3-asr`. sherpa-onnx creates its
+  onnxruntime sessions itself, but since 1.13.5 it reads their settings from a
+  provider config file, so spinning is now turned off there too, and the
+  `sherpa` extra requires sherpa-onnx 1.13.5 or newer. With Parakeet TDT v3 on a
+  desktop CPU, each transcript had left about 0.2 core-seconds of spinning in
+  the second after it; now there is none, for about 15 ms more per command
+
+- `--debug` no longer writes the Home Assistant token into the log; the
+  startup line shows `hass_token='<redacted>'` instead
 
 - `--cpu-threads` now defaults to `0`, meaning one thread per physical CPU core
   this process may use, instead of a fixed 4. Hyperthreads are not counted, as a
@@ -42,6 +82,11 @@
   `transformers` backend also loads about 0.6 s faster and uses about 130 MB
   less memory, but transcribes short commands about 2% slower. Other backends
   are unchanged in speed
+
+- The Docker image now includes the `funasr` backend, as the Home Assistant app
+  already does, so under `--stt-library auto` Chinese, Cantonese, Japanese and
+  Korean use SenseVoice there too instead of Whisper. The image is about 570 MB
+  larger, and SenseVoice downloads about 900 MB the first time it is used
 
 - Add `--qwen3-asr-streaming`, which transcribes `qwen3-asr` while the audio is
   still arriving: all audio so far is decoded again every 2 seconds, each pass
