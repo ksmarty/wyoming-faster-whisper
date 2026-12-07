@@ -1,6 +1,39 @@
 # Changelog
 
-## Unreleased
+## 3.11.1
+
+3.11.0 was tagged but not published: with huggingface_hub 2.x, as in the Docker
+image, its new default model failed to load. 3.11.1 has the fix and the
+changes planned for 3.11.0.
+
+- Fix Fluid Speech Pro failing to load with huggingface_hub 2.x: "External data
+  path escapes model directory". huggingface_hub 2.x stores the downloaded files
+  in separate directories, and onnxruntime only loads a model whose external
+  data (`*.onnx.data`) sits next to it. `sherpa` now hardlinks a Hugging Face
+  model's files into `sherpa-onnx-hf/` in the download directory (or copies them
+  if hardlinks cannot be made), which takes no extra space
+
+- `--stt-library auto` now uses [Fluid Speech Pro](https://huggingface.co/rhasspy/fluid-speech-pro-onnx-int8)
+  (`sherpa`) instead of Parakeet TDT v2 for English and Parakeet TDT v3 for
+  German, Spanish, French, Hungarian, Italian, Dutch, Polish, Portuguese, and
+  Romanian, and for Bulgarian and Slovak where Canary does not fit in memory
+  (#166). It is FluidVoice's fine-tune of Parakeet TDT v3; the copy downloaded is
+  their int8 build with `accuracy_level=4` set on its quantized layers, without
+  which it was 4-5x slower on a CPU
+  - On short commands from the OHF voice-datasets, mixed with kitchen, café,
+    living-room, and laundry noise: English WER 2.0% against 2.0% for Parakeet
+    v2 clean, 3.8% against 5.0% at 0 dB SNR; in 13 languages 4.7% against 9.4%
+    for Parakeet v3 clean, 12.2% against 27.0% at 0 dB
+  - On a Raspberry Pi 5 a 3 s command takes 0.33 s instead of 0.30 s (English)
+    or 0.35 s instead of 0.34 s, with about the same memory. One model now covers
+    all of these languages, so a server with pipelines in several of them loads
+    it once
+  - The first start after upgrading downloads it (~800 MB) from Hugging Face.
+    With `--local-files-only`, start once without it first, or keep the old
+    model with `--stt-library sherpa --model
+    sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` (or `-v3-int8`)
+  - `sherpa` can now load models from Hugging Face repositories (`--model
+    org/name`), as well as the sherpa-onnx release archives
 
 - `--stt-library auto` now sends French to Parakeet TDT v3 (`sherpa`) instead of
   Whisper `tiny-int8`/`base-int8`, and with `--sherpa-streaming` to its Kroko
@@ -13,6 +46,13 @@
     (greedy) was 9.4%
   - Parakeet answered in English for 2 of the 217 commands, in line with the
     2 in 541 measured for the other languages routed to it
+
+- Add `--whisper-avg-logprob-cutoff` and `--whisper-min-words` (faster-whisper
+  only) to drop segments Whisper is unsure of. On noise, Whisper can return
+  fluent text unrelated to the speech with `no_speech_prob` at 0, so the
+  existing check never drops it; its `avg_logprob` is low, though. Segments with
+  fewer than `--whisper-min-words` words are kept regardless (default 1, so none
+  are; 2 keeps a correct "OK.", which also scores low). Off by default
 
 ## 3.10.1
 

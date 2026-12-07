@@ -13,6 +13,8 @@ from .const import (
     CANARY_LANGUAGES,
     CANARY_MIN_MEMORY_BYTES,
     CANARY_MODEL,
+    FLUID_MODEL,
+    FLUID_REVISION,
     GIGAAM_LANGUAGES,
     KROKO_STREAMING_LANGUAGES,
     LT_AUSYS_LANGUAGES,
@@ -76,6 +78,8 @@ class ModelLoader:
         vad_clip_threshold: float = 0.5,
         vad_clip_pad_ms: int = 400,
         vad_clip_libraries: Optional[Set[SttLibrary]] = None,
+        avg_logprob_cutoff: Optional[float] = None,
+        min_words: int = 1,
     ) -> None:
         self.preferred_stt_library = preferred_stt_library
         self.preferred_language = preferred_language
@@ -103,6 +107,9 @@ class ModelLoader:
         self.vad_clip_pad_ms = vad_clip_pad_ms
         # None means every library when vad_clip is set; otherwise only these.
         self.vad_clip_libraries = vad_clip_libraries
+        # faster-whisper only
+        self.avg_logprob_cutoff = avg_logprob_cutoff
+        self.min_words = min_words
 
         self._transcriber: Dict[TRANSCRIBER_KEY, Transcriber] = {}
         self._transcriber_lock: Dict[TRANSCRIBER_KEY, asyncio.Lock] = defaultdict(
@@ -330,6 +337,7 @@ class ModelLoader:
                 local_files_only=local_files_only,
                 cpu_threads=self.cpu_threads,
                 device=self.device,
+                revision=FLUID_REVISION if model == FLUID_MODEL else None,
             )
 
         if stt_library == SttLibrary.ONNX_ASR:
@@ -421,6 +429,8 @@ class ModelLoader:
             cpu_threads=self.cpu_threads,
             vad_parameters=self.vad_parameters,
             task=self.whisper_task,
+            avg_logprob_cutoff=self.avg_logprob_cutoff,
+            min_words=self.min_words,
         )
 
     async def transcribe(
@@ -573,7 +583,7 @@ def guess_stt_library(
                 return SttLibrary.ONNX_ASR
 
             if (base == "en") and has_sherpa:
-                # Prefer Parakeet via sherpa for English.
+                # Prefer Fluid Speech Pro via sherpa for English.
                 return SttLibrary.SHERPA
 
             if (
@@ -582,8 +592,9 @@ def guess_stt_library(
                 and (memory_bytes is not None)
                 and (memory_bytes >= CANARY_MIN_MEMORY_BYTES)
             ):
-                # Canary, with the language forced: Parakeet v3 too often
-                # transcribes these as a neighbouring language. Numbers in const.
+                # Canary, with the language forced: Parakeet v3 (and, less
+                # often, Fluid Speech Pro) transcribes these as a neighbouring
+                # language. Numbers in const.
                 return SttLibrary.ONNX_ASR
 
             if (
@@ -591,7 +602,7 @@ def guess_stt_library(
                 and has_sherpa
                 and ((not sherpa_streaming) or (base in KROKO_STREAMING_LANGUAGES))
             ):
-                # Parakeet v3 via sherpa, which picks the language from the
+                # Fluid Speech Pro via sherpa, which picks the language from the
                 # audio itself; only languages where that was measured to work
                 # (or where it still beats Whisper, when Canary can't run).
                 # --sherpa-streaming swaps in the per-language Kroko models, so
@@ -664,11 +675,10 @@ def guess_model(
             )
             return "sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06"
 
-        if base == "en":
-            return "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
-
-        # Non-English
-        return "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+        # Fluid Speech Pro for every language, English included: it matched
+        # Parakeet v2 on clean English, made fewer errors in noise, and halved
+        # Parakeet v3's errors elsewhere. Numbers in const.
+        return FLUID_MODEL
 
     if stt_library == SttLibrary.TRANSFORMERS:
         if base == "en":
