@@ -11,8 +11,14 @@ variables, Home Assistant name biasing — is documented in the
 Two workflows keep this fork current without manual steps:
 
 - **Sync Upstream** (`.github/workflows/sync-upstream.yml`, daily) merges
-  `OHF-Voice/wyoming-faster-whisper` into `main`, keeps this README, and
-  re-applies the fork guard in `publish.yml` via `script/fork_policy.py`.
+  `OHF-Voice/wyoming-faster-whisper` into `main`, keeps this README, takes
+  upstream's `publish.yml` and `test.yml` as-is, and re-applies the fork
+  patches to both via `script/fork_policy.py` (owner guard on every job in
+  `publish.yml`; `test.yml`'s concurrency group includes `github.workflow` so
+  the standalone Test run and the Test job called by the image build can never
+  cancel each other). Unlike the two fork-owned files (`README.md` and the two
+  fork-only workflows), these are upstream's files: an upstream edit merges or
+  is resolved in upstream's favour and the patches are re-applied on top.
   A conflict anywhere else stops the run and leaves the tree untouched, so a
   human resolves it; when upstream has nothing new the run ends green and
   pushes nothing.
@@ -36,8 +42,10 @@ on this repository) and store it:
 gh secret set SYNC_TOKEN -R ksmarty/wyoming-faster-whisper
 ```
 
-With `SYNC_TOKEN` set, the push itself triggers the image build; without it,
-the sync dispatches the build explicitly.
+With `SYNC_TOKEN` set, the push itself triggers the image build alongside a
+standalone Test run — the fork-scoped concurrency group in `test.yml` keeps
+those two test jobs from cancelling each other. Without `SYNC_TOKEN`, the sync
+dispatches the build explicitly.
 
 ## Run the GPU version
 

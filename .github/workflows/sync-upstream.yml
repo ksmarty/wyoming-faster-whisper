@@ -69,9 +69,10 @@ jobs:
           # workflow. Merge without committing, force the fork's README back in
           # whether the merge conflicted on it or auto-merged cleanly (so
           # upstream's version can never win here), then take upstream's
-          # publish.yml as-is and let script/fork_policy.py re-apply the fork
-          # guard. Any OTHER conflicted file is a real one: abort and go red for
-          # a human instead of guessing.
+          # publish.yml and test.yml as-is and let script/fork_policy.py
+          # re-apply the fork patches (job guards, fork-scoped concurrency
+          # group). Any OTHER conflicted file is a real one: abort and go red
+          # for a human instead of guessing.
           git merge upstream/main --no-ff --no-edit --no-commit || true
 
           git checkout HEAD -- README.md
@@ -80,12 +81,15 @@ jobs:
           unresolved=""
           while IFS= read -r file; do
             [ -n "$file" ] || continue
-            if [ "$file" = ".github/workflows/publish.yml" ]; then
-              git checkout --theirs -- "$file"
-              git add -- "$file"
-            else
-              unresolved="$unresolved $file"
-            fi
+            case "$file" in
+              .github/workflows/publish.yml | .github/workflows/test.yml)
+                git checkout --theirs -- "$file"
+                git add -- "$file"
+                ;;
+              *)
+                unresolved="$unresolved $file"
+                ;;
+            esac
           done < <(git diff --name-only --diff-filter=U)
 
           if [ -n "$unresolved" ]; then
@@ -95,7 +99,7 @@ jobs:
           fi
 
           python3 script/fork_policy.py
-          git add .github/workflows/publish.yml
+          git add .github/workflows/publish.yml .github/workflows/test.yml
 
           # A merge of content main already has (upstream merged our way, or a
           # cherry-pick) leaves no MERGE_HEAD and nothing staged. That is not a

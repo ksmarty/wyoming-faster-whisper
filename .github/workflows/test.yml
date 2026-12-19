@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: test-${{ github.event_name }}-${{ github.ref }}
+  group: test-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   # Only a newer push to the same pull request makes a run obsolete. Every
   # commit on main keeps its own result.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
