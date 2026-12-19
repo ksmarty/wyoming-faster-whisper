@@ -1,0 +1,33 @@
+name: Sync Token Probe
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Which token is set
+        env:
+          SYNC_TOKEN_SET: ${{ secrets.SYNC_TOKEN != '' }}
+        run: echo "SYNC_TOKEN set=$SYNC_TOKEN_SET"
+      - name: Try pushing a workflow-file change to a scratch branch
+        run: |
+          set -uo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b sync-token-probe
+          printf '\n# probe %s\n' "$(date -u +%FT%TZ)" >> .github/workflows/test.yml
+          git add .github/workflows/test.yml
+          git commit -q -m "probe: touch a workflow file"
+          if git push origin HEAD:refs/heads/sync-token-probe; then
+            echo "PUSH_OK"
+          else
+            echo "PUSH_FAILED"
+            exit 1
+          fi
