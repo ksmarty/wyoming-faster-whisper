@@ -22,6 +22,23 @@ Two workflows keep this fork current without manual steps:
   version). The sync workflow dispatches it, because a push made with
   `GITHUB_TOKEN` does not trigger workflows.
 
+### Repository secret: `SYNC_TOKEN`
+
+`GITHUB_TOKEN` cannot push changes to files under `.github/workflows/` — GitHub
+rejects the push ("refusing to allow a GitHub App to create or update workflow
+… without `workflows` permission"). The sync therefore uses `SYNC_TOKEN` when
+it is set, and falls back to `GITHUB_TOKEN` otherwise (fine until upstream next
+edits `test.yml` or `publish.yml`). Create a classic PAT with `repo` and
+`workflow` scopes (or a fine-grained PAT with Contents and Workflows read/write
+on this repository) and store it:
+
+```sh
+gh secret set SYNC_TOKEN -R ksmarty/wyoming-faster-whisper
+```
+
+With `SYNC_TOKEN` set, the push itself triggers the image build; without it,
+the sync dispatches the build explicitly.
+
 ## Run the GPU version
 
 Pull the prebuilt image (built from `Dockerfile.gpu` by the

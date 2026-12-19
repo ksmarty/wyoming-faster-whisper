@@ -25,7 +25,14 @@ jobs:
       - name: Checkout fork
         uses: actions/checkout@v4
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          # GITHUB_TOKEN can push code but never files under .github/workflows:
+          # the push is rejected with "refusing to allow a GitHub App to create
+          # or update workflow ... without `workflows` permission" as soon as
+          # upstream edits test.yml or publish.yml. SYNC_TOKEN (classic PAT with
+          # repo + workflow, or fine-grained PAT with Contents and Workflows
+          # read/write) is used when the secret exists; without it the sync only
+          # works while upstream leaves the workflows alone.
+          token: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
           fetch-depth: 0
 
       - name: Configure Git
@@ -104,8 +111,23 @@ jobs:
           git log --oneline -1
 
       - name: Push main
+        id: push
         if: steps.merge.outputs.changed == 'true'
-        run: git push origin main
+        env:
+          # Without SYNC_TOKEN the push goes out as GITHUB_TOKEN, which starts
+          # no workflows, so the build below has to be dispatched by hand.
+          SYNC_TOKEN_SET: ${{ secrets.SYNC_TOKEN != '' }}
+        run: |
+          if ! git push origin main; then
+            echo "::error::Push rejected. If the message mentions 'without \`workflows\` permission', add a SYNC_TOKEN secret (PAT with workflow scope) - GitHub refuses to let GITHUB_TOKEN change files under .github/workflows."
+            exit 1
+          fi
+          if [ "$SYNC_TOKEN_SET" = "true" ]; then
+            echo "pushed with SYNC_TOKEN: the push itself starts the build workflow"
+            echo "needs_dispatch=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needs_dispatch=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Push tags
         # A tag upstream moved (or one this fork already pushed) must not block
@@ -115,7 +137,7 @@ jobs:
         run: git push origin --tags
 
       - name: Build and push images
-        if: steps.merge.outputs.changed == 'true'
+        if: steps.push.outputs.needs_dispatch == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
